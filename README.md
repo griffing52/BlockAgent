@@ -125,11 +125,13 @@ python scripts/run_agent.py --agent codex --model gpt-6.1-sol --effort high --bu
 ```
 
 **A local model through Qwen Code**, served by Ollama or any OpenAI-compatible server. The model needs room for
-the toolkit source plus the session, so give it a context of 64k tokens or more.
+the toolkit source, the session and its own reasoning, so give it a 128k context if it fits and tell the harness
+the size with `--context`, which lets the agent compact its history before the server cuts a response off.
 
 ```bash
-printf 'FROM qwen4\nPARAMETER num_ctx 65536\n' > Modelfile && ollama create qwen4-ctx64k -f Modelfile
-python scripts/run_agent.py --agent qwen --model qwen4-ctx64k --base-url http://127.0.0.1:11434/v1 \
+printf 'FROM qwen4\nPARAMETER num_ctx 131072\n' > Modelfile && ollama create qwen4-ctx128k -f Modelfile
+python scripts/run_agent.py --agent qwen --model qwen4-ctx128k --context 131072 \
+    --base-url http://127.0.0.1:11434/v1 \
     --tasks benchmark/example/tasks.json --out runs/qwen_example
 ```
 
@@ -147,7 +149,15 @@ Five house prompts (a library, a bakery, a Japanese house, a suburban house with
 attempt each, grid at most 32 per side. *Valid* is the external verification. *Interior reached* is the share of
 indoor floor a player reaches from outside, measured by a separate probe that is not part of this package.
 
-<!-- RESULTS -->
+| Agent | Model | Where it ran | Valid | Blocks (mean) | Tool calls (mean) | Time per build | Cost per build | Interior reached | Every floor reached |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Codex CLI | GPT-6.1 Sol, high reasoning | OpenAI API | 5 / 5 | 3,398 | 17.8 | 6 min | $0.38 | 97% | 5 / 5 |
+| Qwen Code | Qwen4-35B-A3B, Q4, 128k context | one 16 GB GPU plus CPU | 5 / 5 | 1,521 | 64.2 | 42 min | $0 | 51% | 1 / 5 |
+
+Both agents deliver valid, recognisable houses. The hosted model's are larger and more detailed, and a player
+reaches nearly all of their floor area; the local model's pass the check but leave upper floors without a way up
+in four of five builds. The local model needed a 128k context window: at 64k, two of the first three sessions
+ran out of context mid-thought and delivered an invalid build or none.
 
 These are single runs on five prompts and say that the loop works, not how the agents rank. Passing the check is
 close to guaranteed for an agent that iterates until it passes, so validity alone does not measure quality; a

@@ -15,8 +15,9 @@ network off.
 
 Local models. ``--agent qwen`` talks to ``--base-url``. When that is a loopback address (Ollama's default), the
 runner relays one port on the Docker bridge to it, so the container reaches the model server and nothing else on
-the host's loopback. Give the model enough context for the toolkit source plus the session, 64k tokens or more;
-with Ollama that means a model variant with ``PARAMETER num_ctx 65536``. A local run costs nothing and needs no
+the host's loopback. Give the model enough context for the toolkit source plus the session and its own
+reasoning, 128k tokens if it fits; with Ollama that means a model variant with ``PARAMETER num_ctx 131072``. Pass
+the same number as ``--context`` so the CLI compacts history before the server cuts it off. A local run costs nothing and needs no
 budget.
 
 Spending. ``--agent codex`` calls a paid API. Cost is known only when a session ends, so the budget is enforced
@@ -160,10 +161,17 @@ def qwen(ws: Path, prompt: str, a, key: str) -> dict:
              "--exclude-tools", "web_fetch", "--max-tool-calls", str(a.max_turns), "--max-wall-time", f"{a.timeout}s"]
     cmd = ["docker", "run", "--rm", "-i", "--user", f"{os.getuid()}:{os.getgid()}", "-e", "OPENAI_API_KEY",
            "-e", "HOME=/tmp", "-e", "QWEN_CODE_SUPPRESS_YOLO_WARNING=1", "-v", f"{ws}:/work", "-w", "/work",
-           a.image, "qwen", *flags]
+           "-e", "QWEN_SETTINGS", a.image,
+           # Settings are per session: the container's HOME starts empty.
+           "sh", "-c", 'mkdir -p /tmp/.qwen && printenv QWEN_SETTINGS > /tmp/.qwen/settings.json && exec qwen "$@"',
+           "sh", *flags]
+    gen = {"timeout": a.request_timeout * 1000, "modalities": {"image": True}}
+    if a.context:
+        gen["contextWindowSize"] = a.context      # lets the CLI compact history before the server truncates it
+    settings = {"model": {"generationConfig": gen, **({"reasoningEffort": a.effort} if a.effort else {})}}
     started, total, summed, tools, killed = time.time(), None, {}, 0, False
     with open(ws / "agent_events.jsonl", "w") as log:
-        p = subprocess.Popen(cmd, cwd=ws, env={**os.environ, "OPENAI_API_KEY": key}, stdin=subprocess.PIPE,
+        p = subprocess.Popen(cmd, cwd=ws, env={**os.environ, "OPENAI_API_KEY": key, "QWEN_SETTINGS": json.dumps(settings)}, stdin=subprocess.PIPE,
                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
         p.stdin.write(prompt)
         p.stdin.close()
@@ -211,7 +219,9 @@ def main() -> int:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--agent", choices=("codex", "qwen"), default="codex")
     ap.add_argument("--model", default="gpt-6.1-sol")
-    ap.add_argument("--effort", default="high", help="reasoning effort (codex only)")
+    ap.add_argument("--effort", help="reasoning effort (default: high for codex, the model's own for qwen)")
+    ap.add_argument("--context", type=int, help="the model's context window in tokens (qwen only)")
+    ap.add_argument("--request-timeout", type=int, default=900, help="seconds one model request may take (qwen only)")
     ap.add_argument("--image", help="agent image (default: blockagent-<agent>)")
     ap.add_argument("--base-url", default="http://127.0.0.1:11434/v1", help="OpenAI-compatible server (qwen only)")
     ap.add_argument("--key-env", help="variable holding the server's key (qwen only; a local server needs none)")
@@ -226,6 +236,7 @@ def main() -> int:
     a = ap.parse_args()
     a.image = a.image or f"blockagent-{a.agent}"
     if a.agent == "codex":
+        a.effort = a.effort or "high"
         key = api_key(a.env_file)
         if not key:
             sys.exit("OPENAI_API_KEY is not set and --env-file has no such line")
@@ -239,7 +250,6 @@ def main() -> int:
                 sys.exit(f"{a.base_url} is not local; pass --price and --budget-usd so spending can be tracked")
             a.price = [0.0, 0.0, 0.0]
         a.container_url = forward(a.base_url) + urlparse(a.base_url).path if local else a.base_url
-        a.effort = None
     if a.budget_usd is None:
         if any(a.price or PRICES[a.model]):
             sys.exit("--budget-usd is required for a paid model")
