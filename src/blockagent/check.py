@@ -23,6 +23,7 @@ from .build import Build
 PAD = 2  # air margin around the build in x and z, where the walk starts
 DROP = 3  # the deepest fall the player takes
 ROOM = 6  # standing cells that make a room worth reporting
+BIG_ROOM = 24  # unreached standing cells that are an error even when the room is empty
 
 
 @dataclass
@@ -370,7 +371,9 @@ def check(build: Build, strict: bool = False, door_facing: bool = True, start: s
             floor_y = int(np.bincount(np.argwhere(r)[:, 1]).argmax()) - 1
             head = r.copy()
             head[:, 1:, :] |= r[:, :-1, :]
-            if (_dilate(head) & used).any():  # windows, a door or furnishing: someone is meant to be in here
+            # Windows, a door or furnishing mean someone is meant to be in here; so does a whole floor's worth
+            # of standing room, which is an upper storey with no way up rather than a roof void.
+            if (_dilate(head) & used).any() or int(r.sum()) >= BIG_ROOM:
                 add("error", "room_unreachable", f"a room of {int(r.sum())} floor cells at y={floor_y} cannot be "
                     "reached from the rest of the build; add a door, stairs (build.stairs) or a ladder to it",
                     at=_out(_first(r)), box=(a, b))

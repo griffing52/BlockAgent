@@ -70,7 +70,7 @@ drops up to three, climbs ladders, and passes doors. The errors:
 | `door_step` | a door opens onto a drop of two or more |
 | `no_room` | no roofed, walled space where the player can stand |
 | `not_enterable` | the player cannot get from outside to any room |
-| `room_unreachable` | a room with windows, a door or furnishing that the player cannot reach |
+| `room_unreachable` | a room the player cannot reach: one with windows, a door or furnishing, or any upper floor or large space with no way in |
 
 ## Looking
 ```python

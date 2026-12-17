@@ -115,3 +115,13 @@ def test_verify_script(tmp_path):
                        text=True, env={"PYTHONPATH": str(ROOT / "src")})
     rep = json.loads((tmp_path / "verification.json").read_text())
     assert p.returncode == 0 and rep["valid"] and (tmp_path / "verified.npz").exists(), p.stdout + p.stderr
+
+
+def test_upper_floor_without_stairs_fails():
+    b = Build("two floors", size=(12, 12, 12))
+    b.box((1, 0, 1), (9, 4, 9), "oak_planks")
+    b.box((1, 4, 1), (9, 8, 9), "oak_planks")      # an empty second storey with no way up
+    b.door((5, 1, 9), facing="south")
+    assert "room_unreachable" in {f.code for f in check(b).errors}
+    b.ladder((2, 1, 2), height=4, facing="south")
+    assert check(b).ok, str(check(b))

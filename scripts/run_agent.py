@@ -216,6 +216,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--tasks", type=Path, required=True, help='JSON list of {"id", "prompt"}')
     ap.add_argument("--only", nargs="*", help="task ids to run (default: all)")
+    ap.add_argument("--limit", type=int, help="stop after this many tasks in this invocation")
+    ap.add_argument("--resume", action="store_true",
+                    help="keep the tasks --out already has and run the rest; the budget covers this invocation only")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--agent", choices=("codex", "qwen"), default="codex")
     ap.add_argument("--model", default="gpt-6.1-sol")
@@ -261,9 +264,18 @@ def main() -> int:
     cfg = {k: (str(v) if isinstance(v, Path) else v) for k, v in vars(a).items()
            if k not in ("env_file", "container_url")}
     (run / "config.json").write_text(json.dumps({**cfg, "task_ids": [t["id"] for t in tasks]}, indent=2))
-    records, spent, stopped = [], 0.0, None
-    with open(run / "records.jsonl", "w") as fh:
+    records, spent, stopped, ran = [], 0.0, None, 0
+    if a.resume and (run / "records.jsonl").exists():
+        records = [json.loads(l) for l in (run / "records.jsonl").read_text().splitlines() if l.strip()]
+    done = {r["task"] for r in records}
+    with open(run / "records.jsonl", "a" if a.resume else "w") as fh:
         for t in tasks:
+            if t["id"] in done:
+                continue
+            if a.limit is not None and ran >= a.limit:
+                stopped = f"limit: {a.limit} tasks in this invocation"
+                break
+            ran += 1
             if spent + a.reserve_usd > a.budget_usd:
                 stopped = f"budget: spent ${spent:.2f}, reserve ${a.reserve_usd:.2f}, budget ${a.budget_usd:.2f}"
                 print(f"stopping before {t['id']}: {stopped}", flush=True)
@@ -290,13 +302,16 @@ def main() -> int:
                 break
             spent += use["cost_usd"]
     n = len(records)
-    summary = {"n": n, "valid": sum(r["valid"] for r in records), "spent_usd": round(spent, 4),
+    total = sum(r["usage"]["cost_usd"] or 0.0 for r in records)
+    summary = {"n": n, "valid": sum(r["valid"] for r in records), "spent_usd": round(total, 4),
+               "spent_this_invocation_usd": round(spent, 4),
                "mean_turns": round(sum(r["usage"]["turns"] for r in records) / n, 1) if n else None,
                "mean_wall_s": round(sum(r["usage"]["wall_s"] for r in records) / n, 1) if n else None,
                "input_tokens": sum(r["usage"]["input_tokens"] for r in records),
                "cached_input_tokens": sum(r["usage"]["cached_input_tokens"] for r in records),
                "output_tokens": sum(r["usage"]["output_tokens"] for r in records),
-               "stopped_early": stopped, "tasks_not_run": [t["id"] for t in tasks[n:]]}
+               "stopped_early": stopped,
+               "tasks_not_run": [t["id"] for t in tasks if t["id"] not in {r["task"] for r in records}]}
     (run / "summary.json").write_text(json.dumps(summary, indent=2))
     print(json.dumps(summary, indent=2))
     return 0

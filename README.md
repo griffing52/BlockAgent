@@ -94,12 +94,12 @@ walls in at least three of the four directions. Errors fail the check; warnings 
 | `door_blocked`, `door_sideways`, `door_step` | a door that cannot be walked through, faces across its opening, or opens onto a drop |
 | `no_room` | no roofed, walled space where the player can stand |
 | `not_enterable` | the player cannot get from outside to any room |
-| `room_unreachable` | a room with windows, a door or furnishing that the player cannot reach |
+| `room_unreachable` | a room the player cannot reach that has windows, a door or furnishing, or is a whole floor (24 or more standing cells) |
 
 Warnings: `sealed_space`, `open_to_sky`, `low_ceiling`, `no_windows`, `no_light`, `no_door`.
 
 **Calibration on human builds.** On 400 houses built by people, `check` agrees with an independently written
-walk-through probe on whether the house can be entered for 92% of them, and 79% pass every walk check. Houses
+walk-through probe on whether the house can be entered for 92% of them, and 77% pass every walk check. Houses
 cut out of a world often lose the ground in front of their doors, so for such data use
 `check(build, start="anywhere")`, which lets the player start on any standable cell.
 
@@ -159,7 +159,8 @@ reaches nearly all of their floor area; the local model's pass the check but lea
 in four of five builds. The local model needed a 128k context window: at 64k, two of the first three sessions
 ran out of context mid-thought and delivered an invalid build or none.
 
-These are single runs on five prompts and say that the loop works, not how the agents rank. Passing the check is
+The pilot ran before the check treated an unreachable upper floor as an error; under the current rule three
+of the five local-model builds fail. These are single runs on five prompts and say that the loop works, not how the agents rank. Passing the check is
 close to guaranteed for an agent that iterates until it passes, so validity alone does not measure quality; a
 benchmark with prompt-alignment questions and pairwise judging is planned.
 
