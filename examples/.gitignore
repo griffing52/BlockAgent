@@ -1,0 +1,6 @@
+# Written when an example is rebuilt or verified; only build.py, prompt.txt, render.png and build.schem are kept.
+*.npz
+verification.json
+*.png
+!*/render.png
+render/
