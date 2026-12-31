@@ -3,7 +3,8 @@
     from blockagent import Build, check, view, plan, find
 
     house = Build("cottage", size=(16, 12, 16))
-    house.box((2, 0, 2), (10, 4, 9), "oak_planks")          # hollow shell: floor, walls, ceiling
+    house.fill((2, 0, 2), (10, 0, 9), "oak_planks")         # floor
+    house.walls((2, 1, 2), (10, 4, 9), "oak_planks")        # four sides, open to the rafters
     house.door((6, 1, 9), facing="south")                    # a door in the south wall, lower half at y=1
     house.fill((3, 2, 2), (4, 2, 2), "glass_pane")           # a window in the north wall
     house.gable_roof((1, 5, 1), (11, 5, 10), "spruce_stairs", ridge="x", gable="oak_planks", cap="spruce_slab")

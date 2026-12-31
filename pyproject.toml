@@ -8,7 +8,14 @@ version = "0.1.0"
 description = "Build Minecraft structures from Python, check that a player can use them, and render them."
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["numpy", "pillow"]
+license = {text = "MIT"}
+dependencies = ["numpy>=1.23", "pillow>=9"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.urls]
+Homepage = "https://github.com/griffing52/BlockAgent"
 
 [tool.setuptools.packages.find]
 where = ["src"]
